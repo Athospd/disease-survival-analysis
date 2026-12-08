@@ -1,0 +1,15 @@
+{
+  "targets": {
+    "raw": "raw",
+    "d": "d",
+    "fit_overall": "fit",
+    "fit_tx": "fit_tx",
+    "covariates": "covariates",
+    "uni": "uni",
+    "cox_full": "cox_full",
+    "zph": "zph"
+  },
+  "handoff_files": [],
+  "redirected_files": {},
+  "stochastic": []
+}

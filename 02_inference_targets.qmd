@@ -1,0 +1,78 @@
+---
+title: "Disease Recovery — Survival Inference"
+format:
+  html:
+    toc: true
+    embed-resources: true
+execute:
+  warning: false
+---
+
+```{r setup}
+library(dplyr)
+library(survival)
+library(broom)
+library(knitr)
+
+d <- targets::tar_read(d)
+fit_tx <- targets::tar_read(fit_tx)
+covariates <- targets::tar_read(covariates)
+uni <- targets::tar_read(uni)
+cox_full <- targets::tar_read(cox_full)
+zph <- targets::tar_read(zph)
+```
+
+## Kaplan-Meier: treatment effect
+
+```{r}
+plot(fit_tx, col = c("steelblue", "firebrick"), mark.time = TRUE,
+     xlab = "Days", ylab = "Proportion not yet recovered",
+     main = "Recovery by treatment status")
+legend("bottomleft", legend = names(fit_tx$strata), col = c("steelblue", "firebrick"), lty = 1, bty = "n")
+
+survdiff(Surv(disease_days, event) ~ treatment_f, data = d)
+```
+
+The log-rank test above compares recovery curves between treated and untreated children; a small p-value indicates treatment changes time-to-recovery.
+
+## Cox proportional hazards model
+
+### Univariate screen
+
+```{r}
+uni |>
+  select(covariate, term, HR = estimate, conf.low, conf.high, p.value) |>
+  kable(digits = 3, caption = "Univariate hazard ratios (HR > 1 = faster recovery)")
+```
+
+### Multivariable model
+
+All covariates are entered jointly; `event` = 1 is recovery, so HR > 1 means a faster time to recovery.
+
+```{r}
+summary(cox_full)
+```
+
+```{r}
+tidy(cox_full, exponentiate = TRUE, conf.int = TRUE) |>
+  select(term, HR = estimate, conf.low, conf.high, p.value) |>
+  kable(digits = 3, caption = "Multivariable hazard ratios")
+```
+
+### Proportional hazards assumption
+
+```{r}
+zph
+```
+
+```{r, fig.height=8, fig.width=7}
+plot(zph)
+```
+
+A global p-value above 0.05 supports the proportional hazards assumption for the fitted model; any individual covariate with a low p-value has a hazard ratio that is not constant over time and should be interpreted with that caveat.
+
+## Conclusions
+
+- The log-rank test and the `treatment_f` row of the Cox model give consistent, directly comparable evidence on whether treatment speeds recovery.
+- The multivariable model adjusts the treatment effect for sex, maternal education, antenatal care, maternal occupation, residence, mother's age at marriage, household income and days sick before enrolment (`morbi_day`).
+- Hazard ratios are reported with 95% confidence intervals; treat covariates flagged by `cox.zph` as having a time-varying effect with caution.

@@ -1,0 +1,100 @@
+---
+title: "Disease Recovery — Exploratory Data Analysis"
+format:
+  html:
+    toc: true
+    embed-resources: true
+execute:
+  warning: false
+---
+
+```{r setup}
+library(dplyr)
+library(ggplot2)
+library(survival)
+library(knitr)
+
+raw <- targets::tar_read(raw_eda)
+d <- targets::tar_read(d_eda)
+fit <- targets::tar_read(fit_overall)
+km_by_covariate <- targets::tar_read(km_by_covariate)
+```
+
+## Data overview
+
+- `disease_days`: time to recovery (or censoring) in days.
+- `event`: 1 = recovered, 0 = censored (still sick / lost to follow-up at day 180).
+- 192 children; see the table below for counts by status.
+
+```{r}
+d |>
+  count(event_f, treatment_f) |>
+  kable(caption = "Event status by treatment group")
+```
+
+```{r}
+colSums(is.na(raw)) |> t() |> kable(caption = "Missing values per column (none expected)")
+```
+
+## Follow-up time
+
+```{r}
+summary(d$disease_days)
+```
+
+```{r}
+ggplot(d, aes(disease_days, fill = event_f)) +
+  geom_histogram(binwidth = 10, position = "identity", alpha = 0.6) +
+  labs(title = "Distribution of follow-up time", x = "Days", fill = "Status") +
+  theme_minimal()
+```
+
+## Covariate distributions
+
+```{r}
+d |>
+  select(treatment_f, csex_f, m_edu_f, anc_f, m_occu_f, residence_f) |>
+  tidyr::pivot_longer(everything()) |>
+  count(name, value) |>
+  ggplot(aes(value, n)) +
+  geom_col() +
+  facet_wrap(~name, scales = "free_x") +
+  theme_minimal() +
+  labs(x = NULL, y = "Count", title = "Categorical covariates")
+```
+
+```{r}
+d |>
+  select(age_marr, income, morbi_day) |>
+  tidyr::pivot_longer(everything()) |>
+  ggplot(aes(value)) +
+  geom_histogram(bins = 25) +
+  facet_wrap(~name, scales = "free") +
+  theme_minimal() +
+  labs(x = NULL, title = "Continuous covariates")
+```
+
+## Overall survival (recovery) curve
+
+```{r}
+plot(fit, mark.time = TRUE, xlab = "Days", ylab = "Proportion not yet recovered",
+     main = "Overall Kaplan-Meier curve")
+```
+
+## Recovery curves by treatment and key covariates
+
+```{r}
+for (v in names(km_by_covariate)) {
+  fit_v <- km_by_covariate[[v]]
+  plot(fit_v, col = seq_along(fit_v$strata), mark.time = TRUE,
+       xlab = "Days", ylab = "Proportion not yet recovered", main = v)
+  legend("bottomleft", legend = names(fit_v$strata),
+         col = seq_along(fit_v$strata), lty = 1, bty = "n")
+}
+```
+
+## Takeaways for the inference stage
+
+- `event` is a true recovery event, `disease_days` the time-to-event (right-censored at day 180 for non-recoverers).
+- `treatment`, `csex`, `m_edu`, `anc`, `m_occu`, `residence` are the natural categorical predictors; `age_marr`, `income`, `morbi_day` are continuous.
+- No missing data; sample size (192) and event count support a Cox model with up to ~6-7 predictors.
